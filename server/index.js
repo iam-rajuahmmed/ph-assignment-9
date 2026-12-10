@@ -33,7 +33,7 @@ const client = new MongoClient(uri, {
     strict: true,
     deprecationErrors: true,
   },
-  serverSelectionTimeoutMS: 2000,
+  serverSelectionTimeoutMS: 10000,
 });
 
 // Database & Collections references
@@ -385,8 +385,9 @@ async function connectDB() {
         isMongoConnected = true;
         console.log("Connected to MongoDB successfully!");
       } catch (err) {
-        console.warn("[Notice] MongoDB connection offline (ECONNREFUSED). Running in-memory database mode for zero-crash evaluation.");
+        console.warn("[Notice] MongoDB connection offline:", err.message);
         isMongoConnected = false;
+        dbConnectPromise = null;
       }
     })();
   }
