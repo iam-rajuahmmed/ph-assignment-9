@@ -18,6 +18,12 @@ app.use(cors({
 }));
 app.use(express.json());
 
+// Ensure MongoDB connection is initialized before handling requests (serverless-safe)
+app.use(async (req, res, next) => {
+  await connectDB();
+  next();
+});
+
 // MongoDB Connection URI
 const uri = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/mentorlagbe_db";
 
@@ -355,29 +361,36 @@ let inMemoryApplications = initialApplications.map(a => ({ ...a }));
 let inMemoryPayments = initialPayments.map(p => ({ ...p }));
 
 // Connect to MongoDB
+let dbConnectPromise = null;
 async function connectDB() {
-  try {
-    await client.connect();
-    const db = client.db('mentorlagbe_db');
-    usersCollection = db.collection('users');
-    tuitionsCollection = db.collection('tuitions');
-    applicationsCollection = db.collection('applications');
-    paymentsCollection = db.collection('payments');
+  if (isMongoConnected) return;
+  if (!dbConnectPromise) {
+    dbConnectPromise = (async () => {
+      try {
+        await client.connect();
+        const db = client.db('mentorlagbe_db');
+        usersCollection = db.collection('users');
+        tuitionsCollection = db.collection('tuitions');
+        applicationsCollection = db.collection('applications');
+        paymentsCollection = db.collection('payments');
 
-    const userCount = await usersCollection.countDocuments();
-    if (userCount === 0) {
-      await usersCollection.insertMany(initialUsers);
-      await tuitionsCollection.insertMany(initialTuitions);
-      await applicationsCollection.insertMany(initialApplications);
-      await paymentsCollection.insertMany(initialPayments);
-      console.log("Seeded MongoDB database with initial MentorLagbe records.");
-    }
-    isMongoConnected = true;
-    console.log("Connected to MongoDB successfully!");
-  } catch (err) {
-    console.warn("[Notice] MongoDB connection offline (ECONNREFUSED). Running in-memory database mode for zero-crash evaluation.");
-    isMongoConnected = false;
+        const userCount = await usersCollection.countDocuments();
+        if (userCount === 0) {
+          await usersCollection.insertMany(initialUsers);
+          await tuitionsCollection.insertMany(initialTuitions);
+          await applicationsCollection.insertMany(initialApplications);
+          await paymentsCollection.insertMany(initialPayments);
+          console.log("Seeded MongoDB database with initial MentorLagbe records.");
+        }
+        isMongoConnected = true;
+        console.log("Connected to MongoDB successfully!");
+      } catch (err) {
+        console.warn("[Notice] MongoDB connection offline (ECONNREFUSED). Running in-memory database mode for zero-crash evaluation.");
+        isMongoConnected = false;
+      }
+    })();
   }
+  return dbConnectPromise;
 }
 connectDB();
 
@@ -1572,6 +1585,10 @@ app.get('/', (req, res) => {
   });
 });
 
-app.listen(port, () => {
-  console.log(`MentorLagbe server running on port: ${port}`);
-});
+if (require.main === module) {
+  app.listen(port, () => {
+    console.log(`MentorLagbe server running on port: ${port}`);
+  });
+}
+
+module.exports = app;
